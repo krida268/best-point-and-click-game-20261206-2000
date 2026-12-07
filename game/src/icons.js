@@ -9,6 +9,10 @@ export function drawItemIcon(ctx, item, state) {
   else if (item === 'can') drawCanIcon(ctx, state);
   else if (item === 'salt') drawSaltIcon(ctx);
   else if (item === 'lantern') drawLanternIcon(ctx);
+  else if (item === 'key') drawKeyIcon(ctx);
+  else if (item === 'oil') drawOilIcon(ctx);
+  else if (item === 'packet') drawPacketIcon(ctx);
+  else if (item === 'seed') drawSeedIcon(ctx);
 }
 
 function drawLogIcon(ctx) {
@@ -129,4 +133,90 @@ function drawLanternIcon(ctx) {
   ctx.fillRect(11, 12, 8, 10);
   ctx.fillStyle = '#3a2f1a';
   ctx.fillRect(9, 22, 12, 3);
+}
+
+function drawKeyIcon(ctx) {
+  ctx.strokeStyle = '#e8c96a';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(10, 10, 5.4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(13.5, 13.5);
+  ctx.lineTo(25, 25);
+  ctx.stroke();
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(20, 20);
+  ctx.lineTo(24, 16.5);
+  ctx.moveTo(23, 23);
+  ctx.lineTo(27, 19.5);
+  ctx.stroke();
+}
+
+function drawOilIcon(ctx) {
+  ctx.fillStyle = '#7a5a2e';
+  ctx.beginPath();
+  ctx.roundRect(9, 13, 12, 13, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#c9a86a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(15, 13);
+  ctx.lineTo(23, 5);
+  ctx.stroke();
+  ctx.fillStyle = '#e8c96a';
+  ctx.beginPath();
+  ctx.arc(15, 20, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(232, 201, 106, 0.9)';
+  ctx.beginPath();
+  ctx.ellipse(24.5, 7.5, 1.4, 2.2, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPacketIcon(ctx) {
+  ctx.fillStyle = '#d8cdb0';
+  ctx.beginPath();
+  ctx.roundRect(6, 8, 18, 15, 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8a7a52';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(6, 8, 18, 15);
+  ctx.beginPath();
+  ctx.moveTo(6, 13);
+  ctx.lineTo(24, 13);
+  ctx.stroke();
+  ctx.fillStyle = '#8a3a2e';
+  ctx.beginPath();
+  ctx.arc(15, 17.5, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e8dfc4';
+  ctx.font = '5px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('LATER', 15, 11.5);
+}
+
+function drawSeedIcon(ctx) {
+  const glow = ctx.createRadialGradient(15, 15, 1, 15, 15, 13);
+  glow.addColorStop(0, 'rgba(255, 240, 170, 0.65)');
+  glow.addColorStop(1, 'rgba(255, 240, 170, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(15, 15, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f7e3b0';
+  ctx.beginPath();
+  ctx.ellipse(15, 16, 5.4, 7.4, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff8e0';
+  ctx.beginPath();
+  ctx.ellipse(13.4, 13.4, 1.8, 2.8, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#4a9a58';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(16.5, 9.5);
+  ctx.quadraticCurveTo(19, 6, 22, 6.5);
+  ctx.stroke();
 }

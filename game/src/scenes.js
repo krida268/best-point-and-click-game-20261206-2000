@@ -1,4 +1,6 @@
-// Scene painting for The Midnight Greenhouse: layered night glasshouse art on canvas.
+// Scene painting for The Midnight Greenhouse: five layered night glasshouse scenes on canvas.
+
+import { GOLDEN_MARK_MINUTE, NIGHT_MINUTES_TOTAL, dawnLightT, moonArcPosition } from './dawn.js';
 
 export const SCENE_W = 1024;
 export const SCENE_H = 520;
@@ -61,6 +63,12 @@ export function paintMoon(ctx, x, y, r) {
     ctx.arc(x + cx * r, y + cy * r, cr * r, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+// The moon climbs its arc as the night minutes pass.
+export function paintArcingMoon(ctx, state, baseX, baseY, r) {
+  const arc = moonArcPosition(state);
+  paintMoon(ctx, baseX + arc * 190, baseY - arc * 46, r);
 }
 
 export function paintGlassPanes(ctx, tint = 'rgba(160, 200, 230, 0.10)') {
@@ -145,6 +153,21 @@ export function paintFireflies(ctx, time, seed = 21) {
   }
 }
 
+// Dew beading on leaves and glass, twinkling as the night deepens.
+export function paintDewSparkles(ctx, time, seed = 61) {
+  const rand = seededRandom(seed);
+  for (let i = 0; i < 42; i++) {
+    const x = rand() * SCENE_W;
+    const y = 120 + rand() * 320;
+    const twinkle = Math.abs(Math.sin(time * (0.8 + rand()) + i * 2.1));
+    if (twinkle < 0.55) continue;
+    ctx.fillStyle = `rgba(220, 240, 255, ${0.75 * twinkle})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.1 + twinkle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export function paintStoneFloor(ctx, topY = 430) {
   const floor = ctx.createLinearGradient(0, topY, 0, SCENE_H);
   floor.addColorStop(0, '#2c3550');
@@ -168,11 +191,15 @@ export function paintStoneFloor(ctx, topY = 430) {
 function paintHoverGlow(ctx, hotspot) {
   if (!hotspot) return;
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 217, 138, 0.9)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([7, 5]);
+  ctx.fillStyle = 'rgba(255, 217, 138, 0.05)';
   ctx.beginPath();
-  ctx.roundRect(hotspot.x + 2, hotspot.y + 2, hotspot.w - 4, hotspot.h - 4, 10);
+  ctx.roundRect(hotspot.x + 4, hotspot.y + 4, hotspot.w - 8, hotspot.h - 8, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 217, 138, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.roundRect(hotspot.x + 4, hotspot.y + 4, hotspot.w - 8, hotspot.h - 8, 10);
   ctx.stroke();
   ctx.restore();
 }
@@ -193,9 +220,9 @@ function paintCandleGlow(ctx, x, y, time) {
 }
 
 export function paintEntryHall(ctx, state, time, view) {
-  paintNightSky(ctx);
+  paintNightSky(ctx, dawnLightT(state));
   paintStars(ctx, time, 11);
-  paintMoon(ctx, 484, 128, 30);
+  paintArcingMoon(ctx, state, 484, 128, 30);
   paintGlassPanes(ctx);
 
   // Arched window frame around the moon.
@@ -219,6 +246,37 @@ export function paintEntryHall(ctx, state, time, view) {
   paintFern(ctx, 690, 452, 105, '#24455a', Math.cos(time * 0.6) * 2);
 
   paintStoneFloor(ctx);
+
+  // The stone seed-vault door, locked or standing open.
+  ctx.fillStyle = '#2a3247';
+  ctx.beginPath();
+  ctx.roundRect(10, 200, 58, 236, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#46598a';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  if (state.flags.vaultUnlocked) {
+    ctx.fillStyle = '#0d1426';
+    ctx.fillRect(16, 208, 34, 220);
+    const cold = ctx.createLinearGradient(16, 0, 68, 0);
+    cold.addColorStop(0, 'rgba(140, 170, 220, 0.35)');
+    cold.addColorStop(1, 'rgba(140, 170, 220, 0)');
+    ctx.fillStyle = cold;
+    ctx.fillRect(16, 208, 52, 220);
+    ctx.fillStyle = '#39465c';
+    ctx.fillRect(50, 208, 16, 220);
+  } else {
+    ctx.strokeStyle = '#c9a86a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(52, 320, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#c9a86a';
+    ctx.beginPath();
+    ctx.arc(40, 352, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(38.5, 352, 3, 9);
+  }
 
   // The keeper's desk with log, candle, and drawer.
   ctx.fillStyle = '#4a3626';
@@ -255,7 +313,7 @@ export function paintEntryHall(ctx, state, time, view) {
   ctx.fillRect(262, 288, 7, 14);
   paintCandleGlow(ctx, 265, 284, time);
 
-  // Coat on its peg.
+  // Coat on its peg; the pocket glints once the log has told you where the key sleeps.
   ctx.fillStyle = '#2c3a55';
   ctx.beginPath();
   ctx.moveTo(648, 204);
@@ -271,6 +329,21 @@ export function paintEntryHall(ctx, state, time, view) {
   ctx.moveTo(652, 196);
   ctx.lineTo(652, 208);
   ctx.stroke();
+  if (state.flags.readLog && !state.flags.tookKey) {
+    const glint = 0.5 + 0.5 * Math.abs(Math.sin(time * 2.2));
+    ctx.fillStyle = `rgba(255, 226, 150, ${0.9 * glint})`;
+    ctx.beginPath();
+    ctx.arc(656, 302, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 226, 150, ${0.6 * glint})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(656, 294);
+    ctx.lineTo(656, 310);
+    ctx.moveTo(648, 302);
+    ctx.lineTo(664, 302);
+    ctx.stroke();
+  }
 
   // Hook with the iron crank.
   ctx.strokeStyle = '#6a5636';
@@ -293,7 +366,7 @@ export function paintEntryHall(ctx, state, time, view) {
     ctx.fill();
   }
 
-  // Lantern stand.
+  // Lantern stand, with the oil flask beside it.
   ctx.strokeStyle = '#4a3a24';
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -317,6 +390,28 @@ export function paintEntryHall(ctx, state, time, view) {
     ctx.fillStyle = '#3a2f1a';
     ctx.fillRect(838, 328, 20, 6);
   }
+  if (!state.flags.tookOil) {
+    ctx.fillStyle = '#7a5a2e';
+    ctx.beginPath();
+    ctx.roundRect(878, 386, 16, 22, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#c9a86a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(886, 386);
+    ctx.lineTo(898, 372);
+    ctx.stroke();
+    ctx.fillStyle = '#e8c96a';
+    ctx.beginPath();
+    ctx.arc(886, 397, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(120, 100, 60, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(886, 410, 12, 3.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Glass door to the pond, glowing green beyond.
   const doorGlow = ctx.createLinearGradient(922, 0, 1014, 0);
@@ -339,6 +434,199 @@ export function paintEntryHall(ctx, state, time, view) {
   paintFern(ctx, 60, 470, 130, '#16283e');
   paintFern(ctx, 330, 478, 95, '#16283e');
   paintFireflies(ctx, time, 31);
+  paintDewSparkles(ctx, time, 71);
+  paintHoverGlow(ctx, view.hover);
+}
+
+export function paintSeedVault(ctx, state, time, view) {
+  const f = state.flags;
+  const lit = state.inventory.includes('lantern');
+
+  // Stone room, colder and darker than the glasshouse.
+  const wall = ctx.createLinearGradient(0, 0, 0, SCENE_H);
+  wall.addColorStop(0, '#131a2c');
+  wall.addColorStop(0.6, '#1a2338');
+  wall.addColorStop(1, '#232f47');
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+  ctx.strokeStyle = 'rgba(110, 130, 170, 0.14)';
+  ctx.lineWidth = 2;
+  for (let y = 60; y < 430; y += 62) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(SCENE_W, y);
+    ctx.stroke();
+  }
+  for (let x = 40; x < SCENE_W; x += 120) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 430);
+    ctx.stroke();
+  }
+  // Vaulted ceiling ribs.
+  ctx.strokeStyle = 'rgba(140, 165, 205, 0.22)';
+  ctx.lineWidth = 4;
+  for (const rx of [180, 420, 660, 900]) {
+    ctx.beginPath();
+    ctx.moveTo(rx, 0);
+    ctx.quadraticCurveTo(rx + 60, 90, rx + 120, 130);
+    ctx.stroke();
+  }
+
+  paintStoneFloor(ctx);
+
+  // The way back: entry-hall light through the open door.
+  const doorLight = ctx.createLinearGradient(0, 0, 90, 0);
+  doorLight.addColorStop(0, 'rgba(255, 205, 120, 0.4)');
+  doorLight.addColorStop(1, 'rgba(255, 205, 120, 0)');
+  ctx.fillStyle = doorLight;
+  ctx.fillRect(0, 200, 90, 236);
+  ctx.strokeStyle = '#46598a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 200, 58, 236);
+
+  // The wall of seed drawers, each labelled in Ansel's hand.
+  const labels = ['MARIGOLD', 'NIGHT STOCK', 'MOONFLOWER', 'LATER', 'SWEET PEA', 'FOXGLOVE', 'LARKSPUR', 'POPPY', 'VIOLET', 'SNOWDROP', 'ASTER', 'IRIS'];
+  ctx.fillStyle = '#3a2c1e';
+  ctx.fillRect(150, 150, 300, 240);
+  ctx.strokeStyle = '#6a5636';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(150, 150, 300, 240);
+  for (let i = 0; i < 12; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const dx = 160 + col * 72;
+    const dy = 160 + row * 76;
+    const isLater = labels[i] === 'LATER';
+    const open = isLater && f.tookPacket;
+    ctx.fillStyle = open ? '#241a10' : '#4a3626';
+    ctx.fillRect(dx, dy, 64, 66);
+    ctx.strokeStyle = isLater ? '#e8c96a' : '#8a6a42';
+    ctx.lineWidth = isLater ? 2.4 : 1.4;
+    ctx.strokeRect(dx, dy, 64, 66);
+    if (open) {
+      ctx.fillStyle = '#5a4630';
+      ctx.fillRect(dx, dy + 52, 64, 14);
+    }
+    ctx.fillStyle = '#e8dfc4';
+    ctx.fillRect(dx + 8, dy + 8, 48, 15);
+    ctx.fillStyle = '#4a3a20';
+    ctx.font = '7.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(labels[i], dx + 32, dy + 18.5);
+    ctx.strokeStyle = '#c9a86a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(dx + 32, dy + 42, 4.4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (!f.tookPacket) {
+    const glint = 0.5 + 0.5 * Math.abs(Math.sin(time * 2.4));
+    ctx.fillStyle = `rgba(255, 226, 150, ${0.85 * glint})`;
+    ctx.beginPath();
+    ctx.arc(408, 202, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // The vault shelf with jars and the moon-salt bottle.
+  ctx.fillStyle = '#4a3626';
+  ctx.fillRect(540, 292, 160, 10);
+  ctx.fillRect(548, 302, 8, 16);
+  ctx.fillRect(684, 302, 8, 16);
+  const jars = [[556, 46, '#3d6b5a'], [588, 58, '#5a6b8a'], [652, 40, '#6b5a3d'], [678, 34, '#4a5a6b']];
+  for (const [jx, jh, color] of jars) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(jx, 292 - jh, 20, jh, 5);
+    ctx.fill();
+    ctx.fillRect(jx + 6, 292 - jh - 8, 8, 9);
+  }
+  if (!f.tookSalt) {
+    ctx.fillStyle = '#7a8ab0';
+    ctx.beginPath();
+    ctx.roundRect(618, 246, 22, 46, 6);
+    ctx.fill();
+    ctx.fillRect(625, 238, 8, 9);
+    ctx.fillStyle = '#f4f1d8';
+    ctx.beginPath();
+    ctx.arc(629, 267, 6, 0.6, Math.PI * 2 - 0.6);
+    ctx.fill();
+    ctx.fillStyle = '#7a8ab0';
+    ctx.beginPath();
+    ctx.arc(632, 265, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ansel's seed ledger on its stand.
+  ctx.strokeStyle = '#4a3a24';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(785, 372);
+  ctx.lineTo(785, 436);
+  ctx.moveTo(758, 436);
+  ctx.lineTo(812, 436);
+  ctx.stroke();
+  ctx.fillStyle = '#e8dfc4';
+  ctx.beginPath();
+  ctx.moveTo(742, 340);
+  ctx.quadraticCurveTo(785, 330, 828, 340);
+  ctx.lineTo(828, 368);
+  ctx.quadraticCurveTo(785, 358, 742, 368);
+  ctx.fill();
+  ctx.strokeStyle = '#8a7a52';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(785, 334);
+  ctx.lineTo(785, 362);
+  ctx.stroke();
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(750, 344 + i * 6);
+    ctx.lineTo(778, 342 + i * 6);
+    ctx.moveTo(792, 342 + i * 6);
+    ctx.lineTo(820, 344 + i * 6);
+    ctx.stroke();
+  }
+
+  // Herb bundles hanging from the beam.
+  for (const hx of [896, 926, 956]) {
+    ctx.strokeStyle = '#6a5636';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(hx, 96);
+    ctx.lineTo(hx, 132);
+    ctx.stroke();
+    paintLeafCluster(ctx, hx, 170, 34, '#3d5a3a', hx % 2 ? 1 : -1);
+    paintLeafCluster(ctx, hx, 150, 26, '#4a6b42', hx % 2 ? -1 : 1);
+  }
+
+  // Dust motes drifting in the lantern light; darkness swallows the room without it.
+  if (lit) {
+    const keeperX = view.keeperX ?? 512;
+    const glow = ctx.createRadialGradient(keeperX, 380, 20, keeperX, 380, 340);
+    glow.addColorStop(0, 'rgba(255, 205, 120, 0.22)');
+    glow.addColorStop(1, 'rgba(255, 205, 120, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    const rand = seededRandom(97);
+    ctx.fillStyle = 'rgba(240, 230, 200, 0.5)';
+    for (let i = 0; i < 26; i++) {
+      const x = rand() * SCENE_W;
+      const y = 140 + rand() * 300 + Math.sin(time * 0.5 + i) * 6;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(3, 5, 14, 0.8)';
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    const doorGlow = ctx.createRadialGradient(30, 320, 6, 30, 320, 160);
+    doorGlow.addColorStop(0, 'rgba(255, 205, 120, 0.3)');
+    doorGlow.addColorStop(1, 'rgba(255, 205, 120, 0)');
+    ctx.fillStyle = doorGlow;
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+  }
+
   paintHoverGlow(ctx, view.hover);
 }
 
@@ -365,11 +653,11 @@ function paintPump(ctx, state, time) {
   ctx.quadraticCurveTo(226, 312, 196, 308);
   ctx.fill();
   // Valve wheel.
-  const valveTurn = f.pumpFixed ? time * 0.8 : 0;
+  const valveTurn = f.valveOpen ? time * 0.8 : 0;
   ctx.save();
   ctx.translate(154, 300);
   ctx.rotate(valveTurn);
-  ctx.strokeStyle = f.pumpFixed ? '#c96a5a' : '#8a5a4a';
+  ctx.strokeStyle = f.valveOpen ? '#c96a5a' : '#8a5a4a';
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(0, 0, 17, 0, Math.PI * 2);
@@ -387,7 +675,7 @@ function paintPump(ctx, state, time) {
   if (f.crankFitted) {
     ctx.save();
     ctx.translate(154, 364);
-    ctx.rotate(f.pumpFixed ? time * 2.4 : 0.6);
+    ctx.rotate(f.valveOpen ? time * 2.4 : 0.6);
     ctx.strokeStyle = '#9aa4b5';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -397,31 +685,68 @@ function paintPump(ctx, state, time) {
     ctx.stroke();
     ctx.restore();
   }
-  // Running water from the spout.
-  if (f.pumpFixed) {
-    ctx.strokeStyle = 'rgba(170, 220, 255, 0.85)';
+  // Water from the spout: brown until the grate is cleared, then clear.
+  if (f.valveOpen) {
+    const clear = f.grateCleared;
+    ctx.strokeStyle = clear ? 'rgba(170, 220, 255, 0.85)' : 'rgba(165, 125, 70, 0.85)';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(240, 328);
     ctx.quadraticCurveTo(252, 380, 246, 428);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(200, 235, 255, 0.5)';
+    ctx.strokeStyle = clear ? 'rgba(200, 235, 255, 0.5)' : 'rgba(190, 150, 90, 0.5)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(236, 328);
     ctx.quadraticCurveTo(246, 378, 240, 426);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(200, 235, 255, 0.5)';
+    ctx.fillStyle = clear ? 'rgba(200, 235, 255, 0.5)' : 'rgba(190, 150, 90, 0.5)';
     ctx.beginPath();
     ctx.ellipse(243, 430, 16, 4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
+// The intake grate at the pond's edge: choked with leaves until cleared.
+function paintGrate(ctx, state) {
+  const f = state.flags;
+  ctx.fillStyle = '#2c3547';
+  ctx.fillRect(246, 404, 80, 40);
+  ctx.strokeStyle = '#5a6a82';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(256 + i * 16, 404);
+    ctx.lineTo(256 + i * 16, 444);
+    ctx.stroke();
+  }
+  ctx.strokeRect(246, 404, 80, 40);
+  if (!f.grateCleared) {
+    const rand = seededRandom(43);
+    for (let i = 0; i < 14; i++) {
+      const x = 250 + rand() * 72;
+      const y = 402 + rand() * 34;
+      ctx.fillStyle = i % 3 ? '#4a5a2e' : '#6b5a2e';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 7 + rand() * 5, 3.4, rand() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(170, 220, 255, 0.45)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(252, 412 + i * 10);
+      ctx.quadraticCurveTo(286, 408 + i * 10, 322, 412 + i * 10);
+      ctx.stroke();
+    }
+  }
+}
+
 export function paintLilyPond(ctx, state, time, view) {
-  paintNightSky(ctx);
+  paintNightSky(ctx, dawnLightT(state));
   paintStars(ctx, time, 13);
-  paintMoon(ctx, 560, 110, 34);
+  paintArcingMoon(ctx, state, 560, 110, 34);
   paintGlassPanes(ctx);
 
   paintLeafCluster(ctx, 24, 280, 150, '#1c3550', 1);
@@ -496,6 +821,7 @@ export function paintLilyPond(ctx, state, time, view) {
   }
 
   paintPump(ctx, state, time);
+  paintGrate(ctx, state);
 
   // Watering can waiting by the path.
   if (!state.inventory.includes('can')) {
@@ -513,33 +839,18 @@ export function paintLilyPond(ctx, state, time, view) {
     ctx.stroke();
   }
 
-  // Bottle shelf with the moon-salt bottle.
+  // Bottle shelf: tonic and rainwater. The moon-salt sleeps in the vault now.
   ctx.fillStyle = '#4a3626';
   ctx.fillRect(768, 284, 168, 10);
   ctx.fillRect(776, 294, 8, 18);
   ctx.fillRect(920, 294, 8, 18);
-  const bottles = [[786, 40, '#3d6b5a'], [818, 52, '#5a6b8a'], [884, 44, '#6b5a3d'], [912, 36, '#4a5a6b']];
+  const bottles = [[786, 40, '#3d6b5a'], [818, 52, '#5a6b8a'], [852, 36, '#6b5a3d'], [884, 44, '#4a5a6b'], [912, 36, '#5a4a6b']];
   for (const [bx, bh, color] of bottles) {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect(bx, 284 - bh, 20, bh, 5);
     ctx.fill();
     ctx.fillRect(bx + 6, 284 - bh - 8, 8, 9);
-  }
-  if (!state.flags.tookSalt) {
-    ctx.fillStyle = '#7a8ab0';
-    ctx.beginPath();
-    ctx.roundRect(850, 240, 22, 44, 6);
-    ctx.fill();
-    ctx.fillRect(857, 232, 8, 9);
-    ctx.fillStyle = '#f4f1d8';
-    ctx.beginPath();
-    ctx.arc(861, 260, 6, 0.6, Math.PI * 2 - 0.6);
-    ctx.fill();
-    ctx.fillStyle = '#7a8ab0';
-    ctx.beginPath();
-    ctx.arc(864, 258, 5, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   // Paths at both edges.
@@ -552,6 +863,7 @@ export function paintLilyPond(ctx, state, time, view) {
   paintFern(ctx, 120, 478, 100, '#16283e');
   paintFern(ctx, 900, 478, 110, '#16283e');
   paintFireflies(ctx, time, 41);
+  paintDewSparkles(ctx, time, 83);
   paintHoverGlow(ctx, view.hover);
 }
 
@@ -680,6 +992,96 @@ function paintOrchidFlower(ctx, x, y, open, time, seed) {
   ctx.restore();
 }
 
+// The small pot beside the orchid: empty soil, planted seed, green shoot, star flower.
+export function paintStarPot(ctx, x, baseY, state, time, goldenT = 0) {
+  const f = state.flags;
+  ctx.save();
+  ctx.translate(x, baseY);
+
+  ctx.fillStyle = '#39465c';
+  ctx.beginPath();
+  ctx.roundRect(-34, -4, 68, 10, 4);
+  ctx.fill();
+  const pot = ctx.createLinearGradient(-20, 0, 20, 0);
+  pot.addColorStop(0, '#6b7a8a');
+  pot.addColorStop(1, '#42586a');
+  ctx.fillStyle = pot;
+  ctx.beginPath();
+  ctx.moveTo(-20, -24);
+  ctx.lineTo(20, -24);
+  ctx.lineTo(15, -4);
+  ctx.lineTo(-15, -4);
+  ctx.fill();
+  ctx.fillStyle = f.seedWatered ? '#3a2a1c' : '#2c2016';
+  ctx.beginPath();
+  ctx.ellipse(0, -24, 20, 4.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (f.seedPlanted && !f.seedWatered) {
+    ctx.fillStyle = '#f4f1d8';
+    ctx.beginPath();
+    ctx.arc(0, -25, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (f.seedWatered) {
+    const sway = Math.sin(time * 1.4) * 2;
+    ctx.strokeStyle = '#3d8450';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.quadraticCurveTo(sway, -40, sway * 1.4, -52);
+    ctx.stroke();
+    ctx.fillStyle = '#4a9a58';
+    ctx.beginPath();
+    ctx.ellipse(sway * 1.4 - 7, -50, 8, 3.6, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(sway * 1.4 + 7, -54, 8, 3.6, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (goldenT > 0.05) {
+      paintStarFlower(ctx, sway * 1.4, -62, goldenT, time);
+    } else {
+      ctx.fillStyle = '#cfe0a8';
+      ctx.beginPath();
+      ctx.ellipse(sway * 1.4, -58, 4.4, 6.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function paintStarFlower(ctx, x, y, open, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(time * 1.1) * 0.06);
+  const r = 17 * open;
+  for (let p = 0; p < 5; p++) {
+    ctx.save();
+    ctx.rotate((p / 5) * Math.PI * 2 - Math.PI / 2);
+    const petal = ctx.createLinearGradient(0, 0, 0, -r);
+    petal.addColorStop(0, '#fff3c8');
+    petal.addColorStop(1, '#f7d774');
+    ctx.fillStyle = petal;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(r * 0.36, -r * 0.5, 0, -r);
+    ctx.quadraticCurveTo(-r * 0.36, -r * 0.5, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#fff8e0';
+  ctx.beginPath();
+  ctx.arc(0, 0, 3 * open + 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 3);
+  glow.addColorStop(0, `rgba(255, 240, 170, ${0.6 * open})`);
+  glow.addColorStop(1, 'rgba(255, 240, 170, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function paintMoths(ctx, cx, cy, time, settled) {
   for (let i = 0; i < 7; i++) {
     const orbit = settled ? 26 + (i % 3) * 9 : 90 + (i % 4) * 26;
@@ -700,12 +1102,12 @@ function paintMoths(ctx, cx, cy, time, settled) {
 
 export function paintOrchidDome(ctx, state, time, view) {
   const bloomT = view.bloomT || 0;
-  paintNightSky(ctx, bloomT);
+  paintNightSky(ctx, Math.max(bloomT, dawnLightT(state)));
   if (bloomT < 0.7) paintStars(ctx, time, 17);
 
   // The moon travels with the dome notches; notch 3 (position 2) rests over the orchid.
   const moonX = 392 + state.domePosition * 80;
-  paintMoon(ctx, moonX, 96, 30);
+  paintMoon(ctx, moonX, 96 - moonArcPosition(state) * 14, 30);
 
   // Dome ribs of glass.
   ctx.strokeStyle = 'rgba(150, 190, 225, 0.28)';
@@ -724,17 +1126,27 @@ export function paintOrchidDome(ctx, state, time, view) {
     ctx.stroke();
   }
 
-  // The moonbeam shaft when the dome is aligned.
-  if (state.domePosition === 2) {
-    const beam = ctx.createLinearGradient(moonX, 110, 516, 330);
-    beam.addColorStop(0, 'rgba(245, 242, 210, 0.30)');
-    beam.addColorStop(1, 'rgba(245, 242, 210, 0.05)');
+  // The moonbeam shaft: it lands beside the orchid until notch 3 rests it on the buds.
+  {
+    const aligned = state.domePosition === 2;
+    const landX = 516 + (2 - state.domePosition) * 110;
+    const beam = ctx.createLinearGradient(moonX, 110, landX, 340);
+    beam.addColorStop(0, aligned ? 'rgba(245, 242, 210, 0.32)' : 'rgba(245, 242, 210, 0.18)');
+    beam.addColorStop(1, aligned ? 'rgba(245, 242, 210, 0.06)' : 'rgba(245, 242, 210, 0.03)');
     ctx.fillStyle = beam;
     ctx.beginPath();
     ctx.moveTo(moonX - 26, 116);
     ctx.lineTo(moonX + 26, 116);
-    ctx.lineTo(560, 340);
-    ctx.lineTo(472, 340);
+    ctx.lineTo(landX + 44, 340);
+    ctx.lineTo(landX - 44, 340);
+    ctx.fill();
+    // A pool of moonlight where the shaft lands.
+    const pool = ctx.createRadialGradient(landX, 344, 4, landX, 344, 66);
+    pool.addColorStop(0, aligned ? 'rgba(245, 242, 210, 0.22)' : 'rgba(245, 242, 210, 0.12)');
+    pool.addColorStop(1, 'rgba(245, 242, 210, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(landX, 344, 66, 14, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -748,6 +1160,9 @@ export function paintOrchidDome(ctx, state, time, view) {
   // The orchid on its pedestal — the scene's focal point.
   paintOrchid(ctx, 516, 408, state, time, bloomT);
 
+  // The small pot that has waited forty years for the star seed.
+  paintStarPot(ctx, 665, 434, state, time, view.goldenT || 0);
+
   // Brass plaque on the pedestal.
   ctx.fillStyle = '#a8874a';
   ctx.beginPath();
@@ -759,13 +1174,13 @@ export function paintOrchidDome(ctx, state, time, view) {
   ctx.fillText('PALE LANTERN', 516, 421);
   ctx.fillText('EST. LONG FROST', 516, 431);
 
-  // Dome crank wheel on its post.
+  // Dome crank wheel on its post; rust until oiled.
   ctx.fillStyle = '#39465c';
   ctx.fillRect(824, 372, 12, 62);
   ctx.save();
   ctx.translate(830, 348);
   ctx.rotate(state.domePosition * (Math.PI / 2) + (view.domeSpin || 0));
-  ctx.strokeStyle = '#9aa4b5';
+  ctx.strokeStyle = state.flags.domeOiled ? '#c9a86a' : '#8a6a52';
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(0, 0, 30, 0, Math.PI * 2);
@@ -786,6 +1201,23 @@ export function paintOrchidDome(ctx, state, time, view) {
   ctx.textAlign = 'center';
   ctx.fillText(`notch ${state.domePosition + 1} of 4`, 830, 446);
 
+  // The iron ladder up to the glass roof.
+  ctx.strokeStyle = '#5a6a82';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(946, 448);
+  ctx.lineTo(946, 190);
+  ctx.moveTo(982, 448);
+  ctx.lineTo(982, 190);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  for (let ry = 210; ry < 448; ry += 26) {
+    ctx.beginPath();
+    ctx.moveTo(946, ry);
+    ctx.lineTo(982, ry);
+    ctx.stroke();
+  }
+
   // Exit path glow at the left.
   ctx.fillStyle = 'rgba(120, 160, 120, 0.14)';
   ctx.fillRect(0, 200, 70, 248);
@@ -795,5 +1227,193 @@ export function paintOrchidDome(ctx, state, time, view) {
   paintFern(ctx, 130, 478, 110, '#16283e');
   paintFern(ctx, 920, 478, 120, '#16283e');
   paintFireflies(ctx, time, 53);
+  paintDewSparkles(ctx, time, 59);
+  paintHoverGlow(ctx, view.hover);
+}
+
+// The water clock: a glass vessel dripping the night away, golden mark at minute forty.
+function paintWaterClock(ctx, state, time) {
+  const x = 205;
+  const topY = 190;
+  const bottomY = 392;
+  // Frame and vessel.
+  ctx.fillStyle = '#39465c';
+  ctx.fillRect(x - 44, topY - 14, 88, 10);
+  ctx.fillRect(x - 44, bottomY, 88, 10);
+  ctx.fillRect(x - 44, topY - 14, 8, bottomY - topY + 24);
+  ctx.fillRect(x + 36, topY - 14, 8, bottomY - topY + 24);
+  ctx.fillStyle = 'rgba(160, 200, 230, 0.10)';
+  ctx.fillRect(x - 36, topY, 72, bottomY - topY);
+  // Water level rises as the night minutes pass.
+  const level = Math.min(1, state.nightMinutes / NIGHT_MINUTES_TOTAL);
+  const waterY = bottomY - level * (bottomY - topY - 8);
+  const water = ctx.createLinearGradient(0, waterY, 0, bottomY);
+  water.addColorStop(0, 'rgba(150, 210, 240, 0.75)');
+  water.addColorStop(1, 'rgba(70, 130, 180, 0.85)');
+  ctx.fillStyle = water;
+  ctx.fillRect(x - 36, waterY, 72, bottomY - waterY);
+  // Minute ticks and the golden mark.
+  ctx.strokeStyle = 'rgba(230, 238, 255, 0.4)';
+  ctx.lineWidth = 1.4;
+  for (let m = 10; m < NIGHT_MINUTES_TOTAL; m += 10) {
+    const ty = bottomY - (m / NIGHT_MINUTES_TOTAL) * (bottomY - topY - 8);
+    ctx.beginPath();
+    ctx.moveTo(x + 28, ty);
+    ctx.lineTo(x + 36, ty);
+    ctx.stroke();
+  }
+  const goldenY = bottomY - (GOLDEN_MARK_MINUTE / NIGHT_MINUTES_TOTAL) * (bottomY - topY - 8);
+  ctx.strokeStyle = '#f2c94c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - 36, goldenY);
+  ctx.lineTo(x + 36, goldenY);
+  ctx.stroke();
+  ctx.fillStyle = '#f2c94c';
+  ctx.font = '11px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('40', x + 40, goldenY + 4);
+  // The drip, falling on a slow loop.
+  const dripPhase = (time * 0.7) % 1;
+  const dripY = topY + 6 + dripPhase * Math.max(8, waterY - topY - 10);
+  ctx.fillStyle = 'rgba(200, 235, 255, 0.9)';
+  ctx.beginPath();
+  ctx.ellipse(x, dripY, 2.2, 3.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c9a86a';
+  ctx.font = '12px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`minute ${state.nightMinutes}`, x, topY - 26);
+}
+
+export function paintGlassRoof(ctx, state, time, view) {
+  const f = state.flags;
+  paintNightSky(ctx, dawnLightT(state));
+  paintStars(ctx, time, 23);
+  paintArcingMoon(ctx, state, 330, 130, 38);
+
+  // Roof beams and glass panes, seen from inside the top of the glasshouse.
+  ctx.strokeStyle = 'rgba(150, 190, 225, 0.20)';
+  ctx.lineWidth = 3;
+  for (let i = -2; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 200, 0);
+    ctx.lineTo(i * 200 + 130, 300);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#2c3a55';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(0, 60);
+  ctx.lineTo(SCENE_W, 60);
+  ctx.moveTo(0, 300);
+  ctx.lineTo(SCENE_W, 300);
+  ctx.stroke();
+
+  // The roof hatch: shut pane, or open to the stars with a shaft of night air.
+  if (f.hatchOpen) {
+    ctx.fillStyle = '#060b1e';
+    ctx.fillRect(646, 96, 138, 98);
+    paintStars(ctx, time, 37);
+    ctx.fillStyle = 'rgba(140, 170, 220, 0.10)';
+    ctx.beginPath();
+    ctx.moveTo(646, 194);
+    ctx.lineTo(784, 194);
+    ctx.lineTo(830, 400);
+    ctx.lineTo(600, 400);
+    ctx.fill();
+    ctx.strokeStyle = '#46598a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(646, 96, 138, 98);
+    ctx.fillStyle = '#39465c';
+    ctx.fillRect(784, 96, 12, 98);
+  } else {
+    ctx.fillStyle = 'rgba(120, 160, 210, 0.16)';
+    ctx.fillRect(646, 96, 138, 98);
+    ctx.strokeStyle = '#46598a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(646, 96, 138, 98);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(715, 96);
+    ctx.lineTo(715, 194);
+    ctx.moveTo(646, 145);
+    ctx.lineTo(784, 145);
+    ctx.stroke();
+    ctx.fillStyle = '#c9a86a';
+    ctx.beginPath();
+    ctx.arc(715, 168, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  paintWaterClock(ctx, state, time);
+
+  // Sable's perch beam across the roof.
+  ctx.fillStyle = '#3a2c1e';
+  ctx.fillRect(400, 306, 240, 12);
+  ctx.fillRect(420, 318, 10, 30);
+  ctx.fillRect(610, 318, 10, 30);
+  paintLeafCluster(ctx, 400, 318, 60, '#24455a', 1);
+  paintLeafCluster(ctx, 640, 318, 60, '#24455a', -1);
+
+  // The glasshouse glowing below, through the floor glass.
+  const belowGlow = ctx.createRadialGradient(905, 250, 10, 905, 250, 130);
+  belowGlow.addColorStop(0, 'rgba(150, 220, 160, 0.35)');
+  belowGlow.addColorStop(1, 'rgba(150, 220, 160, 0)');
+  ctx.fillStyle = belowGlow;
+  ctx.fillRect(770, 120, 270, 260);
+  ctx.strokeStyle = 'rgba(150, 190, 225, 0.35)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(836, 156, 138, 168);
+  ctx.beginPath();
+  ctx.moveTo(905, 156);
+  ctx.lineTo(905, 324);
+  ctx.moveTo(836, 240);
+  ctx.lineTo(974, 240);
+  ctx.stroke();
+  // A tiny orchid silhouette far below.
+  ctx.strokeStyle = 'rgba(220, 240, 210, 0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(905, 310);
+  ctx.quadraticCurveTo(908, 280, 905, 262);
+  ctx.stroke();
+  ctx.fillStyle = f.bloomed ? 'rgba(255, 235, 170, 0.95)' : 'rgba(200, 220, 190, 0.7)';
+  ctx.beginPath();
+  ctx.arc(905, 258, f.bloomed ? 7 : 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Roof floor planks and the ladder down.
+  const floor = ctx.createLinearGradient(0, 430, 0, SCENE_H);
+  floor.addColorStop(0, '#33291d');
+  floor.addColorStop(1, '#1c150e');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 430, SCENE_W, SCENE_H - 430);
+  ctx.strokeStyle = 'rgba(160, 130, 90, 0.25)';
+  ctx.lineWidth = 2;
+  for (let x = 30; x < SCENE_W; x += 92) {
+    ctx.beginPath();
+    ctx.moveTo(x, 430);
+    ctx.lineTo(x - 14, SCENE_H);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#5a6a82';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(26, 448);
+  ctx.lineTo(26, 250);
+  ctx.moveTo(58, 448);
+  ctx.lineTo(58, 250);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  for (let ry = 268; ry < 448; ry += 26) {
+    ctx.beginPath();
+    ctx.moveTo(26, ry);
+    ctx.lineTo(58, ry);
+    ctx.stroke();
+  }
+
+  paintMoths(ctx, 715, 240, time, f.hatchOpen);
+  paintDewSparkles(ctx, time, 67);
   paintHoverGlow(ctx, view.hover);
 }

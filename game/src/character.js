@@ -1,4 +1,4 @@
-// Characters for The Midnight Greenhouse: Wren the night keeper and Pell the frog, drawn by silhouette.
+// Characters for The Midnight Greenhouse: Wren the night keeper, Pell the frog, and Sable the owl, drawn by silhouette.
 
 export function drawKeeperWren(ctx, x, groundY, facing, walkPhase, time, carryingLantern) {
   const bob = walkPhase > 0 ? Math.abs(Math.sin(walkPhase * 9)) * 3 : Math.sin(time * 1.6) * 1.2;
@@ -165,6 +165,124 @@ export function drawFrogPell(ctx, x, y, time, talking) {
   ctx.beginPath();
   ctx.arc(0, -4, 9, 0.25, Math.PI - 0.25);
   ctx.stroke();
+
+  ctx.restore();
+}
+
+// Sable the owl on her roof beam: a round silhouette, ear tufts, and eyes that miss nothing.
+export function drawOwlSable(ctx, x, y, time, talking) {
+  const blink = (time % 5.1) < 0.14;
+  const headTilt = talking ? Math.sin(time * 3.2) * 0.09 : Math.sin(time * 0.7) * 0.05;
+  const breathe = 1 + Math.sin(time * 1.5) * 0.02;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Shadow on the beam.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, 34, 30, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body: a plump teardrop of dusk-brown feathers.
+  const body = ctx.createLinearGradient(0, -34, 0, 34);
+  body.addColorStop(0, '#5a4a3a');
+  body.addColorStop(1, '#33281e');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 27 * breathe, 33, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Folded wings, darker at the edges.
+  ctx.fillStyle = '#453625';
+  ctx.beginPath();
+  ctx.ellipse(-22, 6, 9, 24, 0.16, 0, Math.PI * 2);
+  ctx.ellipse(22, 6, 9, 24, -0.16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pale chest with scalloped feather marks.
+  ctx.fillStyle = '#d8cdb0';
+  ctx.beginPath();
+  ctx.ellipse(0, 12, 15, 19, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 100, 70, 0.55)';
+  ctx.lineWidth = 1.3;
+  for (let row = 0; row < 3; row++) {
+    for (let col = -1; col <= 1; col++) {
+      ctx.beginPath();
+      ctx.arc(col * 8, 4 + row * 8, 4.2, 0.3, Math.PI - 0.3);
+      ctx.stroke();
+    }
+  }
+
+  // Head with ear tufts, tilting as she talks.
+  ctx.save();
+  ctx.translate(0, -28);
+  ctx.rotate(headTilt);
+  ctx.fillStyle = '#5a4a3a';
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-16, -12);
+  ctx.lineTo(-20, -24);
+  ctx.lineTo(-8, -17);
+  ctx.moveTo(16, -12);
+  ctx.lineTo(20, -24);
+  ctx.lineTo(8, -17);
+  ctx.fill();
+  // Facial discs.
+  ctx.fillStyle = '#e8dfc4';
+  ctx.beginPath();
+  ctx.arc(-8, -2, 8.4, 0, Math.PI * 2);
+  ctx.arc(8, -2, 8.4, 0, Math.PI * 2);
+  ctx.fill();
+  for (const side of [-1, 1]) {
+    if (blink) {
+      ctx.strokeStyle = '#33281e';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(side * 8 - 4, -2);
+      ctx.lineTo(side * 8 + 4, -2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#e8a04c';
+      ctx.beginPath();
+      ctx.arc(side * 8, -2, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1c1408';
+      ctx.beginPath();
+      ctx.arc(side * 8, -2, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(side * 8 - 1.2, -3.4, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Small hooked beak.
+  ctx.fillStyle = '#c9a86a';
+  ctx.beginPath();
+  ctx.moveTo(-3, 4);
+  ctx.lineTo(3, 4);
+  ctx.lineTo(0, 9);
+  ctx.fill();
+  ctx.restore();
+
+  // Talons gripping the beam.
+  ctx.strokeStyle = '#c9a86a';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 10, 30);
+    ctx.lineTo(side * 10 - 4, 36);
+    ctx.moveTo(side * 10, 30);
+    ctx.lineTo(side * 10 + 1, 37);
+    ctx.moveTo(side * 10, 30);
+    ctx.lineTo(side * 10 + 5, 35);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
