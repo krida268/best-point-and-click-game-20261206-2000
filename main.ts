@@ -1,33 +1,21 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// The Midnight Greenhouse hand-in: copies game/ and screenshots/ to the output directory and writes dossier.json.
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const repoRoot = dirname(fileURLToPath(import.meta.url));
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const dossierCaps = {
+const greenhouseOut = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const greenhouseRoot = import.meta.dirname;
+
+mkdirSync(greenhouseOut, { recursive: true });
+cpSync(join(greenhouseRoot, 'game'), join(greenhouseOut, 'game'), { recursive: true });
+cpSync(join(greenhouseRoot, 'screenshots'), join(greenhouseOut, 'screenshots'), { recursive: true });
+
+const greenhouseDossier = buildDossier(greenhouseOut, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-};
-
-function copyEntryTree(sourceName: string): void {
-  cpSync(join(repoRoot, sourceName), join(outputDir, sourceName), { recursive: true });
-}
-
-function prepareOutputDirectory(): void {
-  rmSync(join(outputDir, 'game'), { recursive: true, force: true });
-  rmSync(join(outputDir, 'screenshots'), { recursive: true, force: true });
-  rmSync(join(outputDir, 'dossier.json'), { force: true });
-  mkdirSync(outputDir, { recursive: true });
-}
-
-function handInGullrock(): void {
-  prepareOutputDirectory();
-  copyEntryTree('game');
-  copyEntryTree('screenshots');
-  writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, dossierCaps));
-}
-
-handInGullrock();
+  game_path_max_bytes: 1000,
+});
+writeFileSync(join(greenhouseOut, 'dossier.json'), greenhouseDossier);
+console.log(`dossier.json written (${greenhouseDossier.length} bytes)`);
