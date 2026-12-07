@@ -3,60 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Last Light of Gullrock</title>
+<title>The Midnight Greenhouse</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main id="game-shell" aria-label="The Last Light of Gullrock point and click game">
-  <header id="title-bar">
-    <div>
-      <h1>The Last Light of Gullrock</h1>
-      <p id="objective-line">Light the great lamp before the Kestrel reaches the rocks.</p>
+<main id="stage">
+  <header id="topbar">
+    <div id="title-block">
+      <h1>The Midnight Greenhouse</h1>
+      <p id="objective">Objective: read the keeper's log on the desk.</p>
     </div>
-    <div id="status-cluster" aria-label="Game status">
-      <span id="step-count">Steps 0</span>
-      <button id="help-button" type="button">Help · H</button>
-      <button id="mute-button" type="button">Sound · M</button>
+    <div id="top-buttons">
+      <span id="step-count" title="Actions taken">Steps 0</span>
+      <button id="hint-button" type="button">Hint</button>
+      <button id="sound-button" type="button">Sound: on</button>
+      <button id="restart-button" type="button">Restart</button>
     </div>
   </header>
 
-  <section id="stage-wrap">
-    <canvas id="game-canvas" width="1024" height="520" aria-label="Painted lighthouse scene"></canvas>
-    <div id="hover-label" aria-live="polite"></div>
-    <div id="morse-panel" hidden>
-      <strong>Kestrel call sign</strong>
-      <span id="morse-buffer" aria-live="polite">—</span>
-      <button id="morse-dot" type="button">• Dot</button>
-      <button id="morse-dash" type="button">− Dash</button>
-      <button id="morse-send" type="button">Send</button>
-      <button id="morse-clear" type="button">Clear</button>
+  <section id="scene-wrap">
+    <canvas id="scene" width="1024" height="496"></canvas>
+    <div id="tooltip" hidden></div>
+    <div id="choices"></div>
+    <div id="intro">
+      <div id="intro-card">
+        <h2>The Midnight Greenhouse</h2>
+        <p>Once a year, at first light, the Pale Lantern Orchid opens its flowers
+           and the whole greenhouse glows. Tonight its leaves are blackening,
+           and dawn is coming. You are Wren, the night keeper. The old keeper's
+           log on the desk knows the remedy — if you can read it in time.</p>
+        <p class="controls">Click to walk and use. Click an object in your pack,
+           then click where it belongs. Keys 1–6 pick pack items, H asks for a hint,
+           M mutes sound.</p>
+        <button id="begin-button" type="button">Begin the night</button>
+      </div>
     </div>
-    <div id="ending-panel" hidden>
-      <h2>Dawn over Gullrock</h2>
-      <p id="ending-text"></p>
-      <button id="replay-button" type="button">Play again</button>
+    <div id="ending" hidden>
+      <div id="ending-card">
+        <h2>First light</h2>
+        <p id="ending-text"></p>
+        <p id="ending-score"></p>
+        <button id="again-button" type="button">Keep another night</button>
+      </div>
     </div>
   </section>
 
-  <section id="dialogue-box" aria-live="polite">
-    <div id="speaker-name">MARA</div>
-    <p id="dialogue-text"></p>
-    <div id="choice-row"></div>
-    <p id="control-hint">Click a hotspot · click an item, then where to use it · keys 1–6 select pack items · Enter continues</p>
+  <section id="dialogue" aria-live="polite">
+    <div id="speaker">Wren</div>
+    <p id="dialogue-text">The greenhouse is quiet. Somewhere above the glass, the moon is climbing.</p>
   </section>
 
-  <section id="pack-strip" aria-label="Inventory pack">
-    <div id="pack-label">PACK</div>
-    <div id="pack-items"></div>
-    <p id="pack-hint">Select an item, then click the place it belongs.</p>
-  </section>
-
-  <section id="help-panel" hidden>
-    <h2>Keeper's quick guide</h2>
-    <p>Feed Miso, open the lamp room, free the seized Fresnel ring with the crank, pour the oil, align all four lens teeth, send Kestrel her call sign, then light the lamp.</p>
-    <p>The keeper's log and telescope hold the clues. Wrong turns only earn a comment from Mara or Miso — nothing here can be lost.</p>
-    <button id="help-close" type="button">Back to the storm</button>
-  </section>
+  <footer id="pack-bar">
+    <span id="pack-label">Pack</span>
+    <div id="pack"></div>
+    <span id="pack-hint">Click an object, then click where it belongs.</span>
+  </footer>
 </main>
 <script type="module" src="src/main.js"></script>
 </body>
