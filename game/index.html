@@ -1,64 +1,60 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Midnight Greenhouse</title>
-<link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Midnight Greenhouse</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<main id="stage">
-  <header id="topbar">
-    <div id="title-block">
+  <main class="stage">
+    <header class="topbar">
       <h1>The Midnight Greenhouse</h1>
-      <p id="objective">Objective: read the keeper's log on the desk.</p>
-    </div>
-    <div id="top-buttons">
-      <span id="step-count" title="Actions taken">Steps 0</span>
-      <button id="hint-button" type="button">Hint</button>
-      <button id="sound-button" type="button">Sound: on</button>
-      <button id="restart-button" type="button">Restart</button>
-    </div>
-  </header>
-
-  <section id="scene-wrap">
-    <canvas id="scene" width="1024" height="496"></canvas>
-    <div id="tooltip" hidden></div>
-    <div id="choices"></div>
-    <div id="intro">
-      <div id="intro-card">
-        <h2>The Midnight Greenhouse</h2>
-        <p>Once a year, at first light, the Pale Lantern Orchid opens its flowers
-           and the whole greenhouse glows. Tonight its leaves are blackening,
-           and dawn is coming. You are Wren, the night keeper. The old keeper's
-           log on the desk knows the remedy — if you can read it in time.</p>
-        <p class="controls">Click to walk and use. Click an object in your pack,
-           then click where it belongs. Keys 1–6 pick pack items, H asks for a hint,
-           M mutes sound.</p>
-        <button id="begin-button" type="button">Begin the night</button>
+      <div class="topbar-actions">
+        <span id="dawn-clock" title="Every action and every walk between rooms costs one minute of the night. The golden seed must be watered by minute 40.">Night 0</span>
+        <span id="step-count">Steps 0</span>
+        <button id="hint-button" type="button">Hint</button>
+        <button id="sound-button" type="button">Sound: on</button>
+        <button id="restart-button" type="button">Restart</button>
       </div>
-    </div>
-    <div id="ending" hidden>
-      <div id="ending-card">
-        <h2>First light</h2>
-        <p id="ending-text"></p>
-        <p id="ending-score"></p>
-        <button id="again-button" type="button">Keep another night</button>
+    </header>
+    <section class="scene-wrap">
+      <canvas id="scene" width="1024" height="496" aria-label="The Midnight Greenhouse scene"></canvas>
+      <div id="tooltip" hidden></div>
+      <div id="choices" class="choices"></div>
+      <div id="intro" class="overlay">
+        <div class="card">
+          <h2>The Midnight Greenhouse</h2>
+          <p>You are Wren, the night keeper of a moonlit greenhouse. The night orchid must bloom before dawn — and the old keeper Ansel left a log, a warning, and one seed marked LATER.</p>
+          <p>Every action spends a minute of the night. The water clock on the roof tells how many are left; the golden mark is minute forty.</p>
+          <p class="controls">Click to walk and to use things. Click a pack item, then click what it belongs to — or click two pack items together to combine them. Keys 1–9 pick items, H asks for a hint, M mutes, ←/→ walk.</p>
+          <button id="begin-button" type="button">Begin the night watch</button>
+        </div>
       </div>
-    </div>
-  </section>
-
-  <section id="dialogue" aria-live="polite">
-    <div id="speaker">Wren</div>
-    <p id="dialogue-text">The greenhouse is quiet. Somewhere above the glass, the moon is climbing.</p>
-  </section>
-
-  <footer id="pack-bar">
-    <span id="pack-label">Pack</span>
-    <div id="pack"></div>
-    <span id="pack-hint">Click an object, then click where it belongs.</span>
-  </footer>
-</main>
-<script type="module" src="src/main.js"></script>
+      <div id="ending" class="overlay" hidden>
+        <div class="card">
+          <h2 id="ending-title">First Light</h2>
+          <p id="ending-text">The orchid blooms at dawn.</p>
+          <p id="ending-score" class="score"></p>
+          <button id="again-button" type="button">Keep the watch again</button>
+        </div>
+      </div>
+    </section>
+    <section class="dialogue" aria-live="polite">
+      <div class="speaker" id="speaker">Wren</div>
+      <p id="dialogue-text">The greenhouse is quiet. The orchid's blackened leaf trembles in the night air.</p>
+    </section>
+    <footer class="bottombar">
+      <div class="objective">
+        <span class="objective-label">Tonight</span>
+        <span id="objective">Read Keeper Ansel's log on the entry-hall desk.</span>
+      </div>
+      <div class="pack-wrap">
+        <span class="pack-label">Pack</span>
+        <div id="pack" class="pack"></div>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
