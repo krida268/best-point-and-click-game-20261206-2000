@@ -1,97 +1,76 @@
-// audio.js — tiny WebAudio synth for Gullrock: clicks, a cat chirp, the
-// lamp hum and soft surf. One job: sound. Starts only after first input.
+let audioContext = null;
+let rainGain = null;
+let mutedFlag = false;
 
-let ctx = null;
-let muted = false;
-let surfNodes = null;
-
-export function setMuted(value) {
-  muted = value;
-  if (ctx && surfNodes) surfNodes.gain.gain.value = muted ? 0 : 0.035;
-}
-
-export function isMuted() {
-  return muted;
-}
-
-export function ensureAudio() {
-  if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume();
-    return ctx;
+function ensureContext() {
+  if (audioContext) return audioContext;
+  try {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+    audioContext = new AudioCtor();
+    startRainLoop(audioContext);
+  } catch {
+    audioContext = null;
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  ctx = new AC();
-  startSurf();
-  return ctx;
+  return audioContext;
 }
 
-function tone(freqFrom, freqTo, seconds, type, gainValue, delay = 0) {
-  if (!ctx || muted) return;
-  const t0 = ctx.currentTime + delay;
+function startRainLoop(ctx) {
+  const seconds = 2;
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    last = last * 0.72 + white * 0.28;
+    data[i] = last * 0.5;
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 900;
+  rainGain = ctx.createGain();
+  rainGain.gain.value = mutedFlag ? 0 : 0.035;
+  source.connect(filter).connect(rainGain).connect(ctx.destination);
+  source.start();
+}
+
+function tone(frequency, duration, type = 'sine', volume = 0.08, delay = 0) {
+  const ctx = ensureContext();
+  if (!ctx || mutedFlag) return;
+  const start = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(freqFrom, t0);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqTo), t0 + seconds);
-  gain.gain.setValueAtTime(gainValue, t0);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + seconds);
+  osc.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
   osc.connect(gain).connect(ctx.destination);
-  osc.start(t0);
-  osc.stop(t0 + seconds + 0.02);
+  osc.start(start);
+  osc.stop(start + duration + 0.02);
 }
 
-export function playClick() {
-  tone(620, 420, 0.07, 'triangle', 0.12);
+export function playSound(name) {
+  if (mutedFlag) return;
+  if (name === 'click') tone(660, 0.07, 'triangle', 0.05);
+  if (name === 'splash') { tone(240, 0.16, 'sine', 0.07); tone(180, 0.2, 'sine', 0.05, 0.05); }
+  if (name === 'clank') { tone(190, 0.12, 'square', 0.045); tone(320, 0.08, 'square', 0.03, 0.03); }
+  if (name === 'thud') tone(110, 0.18, 'sine', 0.09);
+  if (name === 'page') tone(880, 0.05, 'triangle', 0.035);
+  if (name === 'purr') { tone(82, 0.35, 'sine', 0.06); tone(98, 0.3, 'sine', 0.045, 0.08); }
+  if (name === 'beep') tone(740, 0.12, 'sine', 0.06);
+  if (name === 'chime') { tone(784, 0.16, 'sine', 0.06); tone(1046, 0.22, 'sine', 0.055, 0.09); tone(1318, 0.3, 'sine', 0.04, 0.18); }
 }
 
-export function playPickup() {
-  tone(520, 780, 0.12, 'sine', 0.14);
-  tone(780, 1040, 0.1, 'sine', 0.1, 0.07);
+export function setMuted(muted) {
+  mutedFlag = muted;
+  if (rainGain) rainGain.gain.value = muted ? 0 : 0.035;
+  if (!muted) ensureContext();
 }
 
-export function playMeow() {
-  tone(620, 940, 0.14, 'sawtooth', 0.05);
-  tone(940, 540, 0.2, 'sawtooth', 0.045, 0.12);
-}
-
-export function playKeyTurn() {
-  tone(240, 180, 0.1, 'square', 0.07);
-  tone(880, 660, 0.12, 'triangle', 0.1, 0.09);
-}
-
-export function playLampHum() {
-  tone(120, 120, 0.9, 'sine', 0.08);
-  tone(240, 240, 0.9, 'sine', 0.035);
-  tone(660, 990, 0.35, 'sine', 0.08, 0.1);
-}
-
-function startSurf() {
-  if (!ctx || surfNodes) return;
-  const len = ctx.sampleRate * 2;
-  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) {
-    const white = Math.random() * 2 - 1;
-    last = last * 0.96 + white * 0.04;
-    data[i] = last * 2.4;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  src.loop = true;
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 420;
-  const gain = ctx.createGain();
-  gain.gain.value = muted ? 0 : 0.035;
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.14;
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 0.018;
-  lfo.connect(lfoGain).connect(gain.gain);
-  src.connect(filter).connect(gain).connect(ctx.destination);
-  src.start();
-  lfo.start();
-  surfNodes = { gain };
+export function wakeAudio() {
+  const ctx = ensureContext();
+  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
 }
