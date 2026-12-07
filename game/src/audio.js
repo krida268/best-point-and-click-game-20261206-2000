@@ -1,76 +1,156 @@
-let audioContext = null;
-let rainGain = null;
-let mutedFlag = false;
+// Soundscape for The Midnight Greenhouse: synthesized wind, water drops, frog croaks, and puzzle sounds.
 
-function ensureContext() {
-  if (audioContext) return audioContext;
-  try {
+export function createSoundscape() {
+  let ctx = null;
+  let master = null;
+  let muted = false;
+  let ambienceStarted = false;
+  let scene = 'entry';
+
+  function ensureContext() {
+    if (ctx) return ctx;
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtor) return null;
-    audioContext = new AudioCtor();
-    startRainLoop(audioContext);
-  } catch {
-    audioContext = null;
+    ctx = new AudioCtor();
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+    return ctx;
   }
-  return audioContext;
-}
 
-function startRainLoop(ctx) {
-  const seconds = 2;
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < data.length; i += 1) {
-    const white = Math.random() * 2 - 1;
-    last = last * 0.72 + white * 0.28;
-    data[i] = last * 0.5;
+  function noiseBuffer(seconds) {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
   }
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 900;
-  rainGain = ctx.createGain();
-  rainGain.gain.value = mutedFlag ? 0 : 0.035;
-  source.connect(filter).connect(rainGain).connect(ctx.destination);
-  source.start();
-}
 
-function tone(frequency, duration, type = 'sine', volume = 0.08, delay = 0) {
-  const ctx = ensureContext();
-  if (!ctx || mutedFlag) return;
-  const start = ctx.currentTime + delay;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(frequency, start);
-  gain.gain.setValueAtTime(volume, start);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(start);
-  osc.stop(start + duration + 0.02);
-}
+  function startAmbience() {
+    if (!ensureContext() || ambienceStarted) return;
+    ambienceStarted = true;
+    // Wind: looped filtered noise with a slow breathing gain.
+    const wind = ctx.createBufferSource();
+    wind.buffer = noiseBuffer(3);
+    wind.loop = true;
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 320;
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0.05;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 0.025;
+    lfo.connect(lfoGain);
+    lfoGain.connect(windGain.gain);
+    wind.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(master);
+    wind.start();
+    lfo.start();
+    scheduleDrops();
+    scheduleCroaks();
+  }
 
-export function playSound(name) {
-  if (mutedFlag) return;
-  if (name === 'click') tone(660, 0.07, 'triangle', 0.05);
-  if (name === 'splash') { tone(240, 0.16, 'sine', 0.07); tone(180, 0.2, 'sine', 0.05, 0.05); }
-  if (name === 'clank') { tone(190, 0.12, 'square', 0.045); tone(320, 0.08, 'square', 0.03, 0.03); }
-  if (name === 'thud') tone(110, 0.18, 'sine', 0.09);
-  if (name === 'page') tone(880, 0.05, 'triangle', 0.035);
-  if (name === 'purr') { tone(82, 0.35, 'sine', 0.06); tone(98, 0.3, 'sine', 0.045, 0.08); }
-  if (name === 'beep') tone(740, 0.12, 'sine', 0.06);
-  if (name === 'chime') { tone(784, 0.16, 'sine', 0.06); tone(1046, 0.22, 'sine', 0.055, 0.09); tone(1318, 0.3, 'sine', 0.04, 0.18); }
-}
+  function scheduleDrops() {
+    const drop = () => {
+      if (ctx && !muted) playWaterDrop();
+      setTimeout(drop, 1400 + Math.random() * 3200);
+    };
+    setTimeout(drop, 900);
+  }
 
-export function setMuted(muted) {
-  mutedFlag = muted;
-  if (rainGain) rainGain.gain.value = muted ? 0 : 0.035;
-  if (!muted) ensureContext();
-}
+  function scheduleCroaks() {
+    const croak = () => {
+      if (ctx && !muted && scene === 'pond') playFrogCroak();
+      setTimeout(croak, 5000 + Math.random() * 7000);
+    };
+    setTimeout(croak, 2600);
+  }
 
-export function wakeAudio() {
-  const ctx = ensureContext();
-  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+  function tone(freq, { type = 'sine', dur = 0.2, gain = 0.15, slideTo = null, delay = 0 } = {}) {
+    if (!ensureContext() || muted) return;
+    const t0 = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+
+  function noiseBurst({ dur = 0.15, gain = 0.12, freq = 1200, type = 'bandpass', delay = 0 } = {}) {
+    if (!ensureContext() || muted) return;
+    const t0 = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(dur + 0.05);
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(master);
+    src.start(t0);
+    src.stop(t0 + dur + 0.05);
+  }
+
+  function playWaterDrop() {
+    const base = 900 + Math.random() * 500;
+    tone(base, { dur: 0.16, gain: 0.05, slideTo: base * 0.55 });
+    tone(base * 1.5, { dur: 0.1, gain: 0.02, slideTo: base * 0.8, delay: 0.03 });
+  }
+
+  function playFrogCroak() {
+    tone(140, { type: 'sawtooth', dur: 0.16, gain: 0.05, slideTo: 95 });
+    tone(140, { type: 'sawtooth', dur: 0.13, gain: 0.04, slideTo: 100, delay: 0.22 });
+  }
+
+  function playPumpRush() {
+    noiseBurst({ dur: 0.9, gain: 0.1, freq: 700, type: 'lowpass' });
+    tone(90, { type: 'triangle', dur: 0.8, gain: 0.06, slideTo: 120 });
+  }
+
+  function playBloomArpeggio() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((n, i) => tone(n, { dur: 1.1, gain: 0.09, delay: i * 0.16 }));
+    tone(261.63, { dur: 2.2, gain: 0.05, delay: 0.1 });
+  }
+
+  const sounds = {
+    click: () => tone(660, { dur: 0.05, gain: 0.04 }),
+    take: () => { tone(880, { dur: 0.12, gain: 0.06 }); tone(1174, { dur: 0.16, gain: 0.05, delay: 0.07 }); },
+    page: () => noiseBurst({ dur: 0.18, gain: 0.05, freq: 2400, type: 'highpass' }),
+    clunk: () => { tone(140, { type: 'triangle', dur: 0.18, gain: 0.14, slideTo: 70 }); noiseBurst({ dur: 0.08, gain: 0.06, freq: 500 }); },
+    pump: () => playPumpRush(),
+    fill: () => { noiseBurst({ dur: 0.7, gain: 0.07, freq: 900, type: 'lowpass' }); playWaterDrop(); },
+    chime: () => { tone(1568, { dur: 0.5, gain: 0.05 }); tone(2093, { dur: 0.6, gain: 0.035, delay: 0.09 }); },
+    snip: () => { noiseBurst({ dur: 0.06, gain: 0.12, freq: 3200, type: 'highpass' }); tone(1900, { dur: 0.05, gain: 0.05 }); },
+    pour: () => { noiseBurst({ dur: 1.0, gain: 0.06, freq: 1100, type: 'bandpass' }); playWaterDrop(); },
+    dome: () => { tone(110, { type: 'sawtooth', dur: 0.5, gain: 0.03, slideTo: 88 }); noiseBurst({ dur: 0.4, gain: 0.03, freq: 300, type: 'lowpass' }); },
+    frog: () => playFrogCroak(),
+    bloom: () => playBloomArpeggio(),
+  };
+
+  return {
+    start: startAmbience,
+    setScene(next) { scene = next; },
+    play(name) {
+      if (sounds[name]) sounds[name]();
+    },
+    toggleMute() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.5;
+      return muted;
+    },
+    isMuted: () => muted,
+  };
 }

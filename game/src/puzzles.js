@@ -1,228 +1,300 @@
-import { addItem, countStep, removeItem, say, KESTREL_CALL, LENS_TARGET } from './state.js';
-import { examineKestrel, lampGateMessage, lensProgressText, lookThroughTelescope, readKeepersLog, talkToMiso, wrongUseLine } from './story.js';
-import { ITEM_DEFS } from './state.js';
+// Puzzle logic for The Midnight Greenhouse: pure state transitions, no DOM, so a script can playtest it.
 
-function selectedName(state) {
-  return state.selectedItem ? ITEM_DEFS[state.selectedItem].name : '';
+import { addItem, countStep, hasItem } from './state.js';
+import {
+  EXAMINES,
+  LOG_PAGES,
+  PLAQUE_TEXT,
+  REFUSALS,
+  SALT_LABEL,
+  frogAnswer,
+  frogChoices,
+  frogGreeting,
+} from './story.js';
+
+function say(speaker, text, extra = {}) {
+  return { ok: true, speaker, text, ...extra };
 }
 
-function useSelectedOn(state, hotspotName, expectedItem, onMatch) {
-  if (!state.selectedItem) return false;
-  if (state.selectedItem === expectedItem) {
-    onMatch();
-    state.selectedItem = null;
+function refuse(text) {
+  return { ok: false, speaker: 'Wren', text };
+}
+
+function noteOrder(state) {
+  const f = state.flags;
+  if (f.prunedBeforePump !== null) return;
+  if (f.pruned && f.pumpFixed) f.prunedBeforePump = f.prunedAtStep < f.pumpAtStep;
+}
+
+function checkBloom(state) {
+  const f = state.flags;
+  if (f.watered && state.domePosition === 2 && !f.bloomed) {
+    f.bloomed = true;
+    state.finished = true;
     return true;
   }
-  say(state, 'MARA', wrongUseLine(selectedName(state), hotspotName));
-  return true;
+  return false;
 }
 
-export function handleChoice(state, choiceId) {
-  countStep(state, `choice:${choiceId}`);
-  if (choiceId === 'scratch-miso') {
-    state.catScratched = true;
-    say(state, 'MISO', state.catFed
-      ? 'A post-fish scratch. Civilisation endures. The lens teeth glow when they point home, keeper.'
-      : 'Miso permits exactly four scratches. "Manners noted. Fish still required. I am not a charity with whiskers."', [
-        { id: 'feed-miso', label: 'Offer the silver fish' },
-        { id: 'ask-key', label: 'Ask about the key' },
-      ]);
-    return 'purr';
+function readLogPage(state, page) {
+  const f = state.flags;
+  const firstRead = !f.readLog;
+  f.readLog = true;
+  f.logPage = page;
+  if (firstRead) {
+    addItem(state, 'log');
+    countStep(state);
   }
-  if (choiceId === 'ask-key') {
-    say(state, 'MISO', state.catFed
-      ? 'The brass key is yours already. Try the lamp-room door; doors respect keys.'
-      : '"The key opens the lamp room. The pouch opens for fish. This is the whole constitution."', [
-        { id: 'feed-miso', label: 'Offer the silver fish' },
-        { id: 'scratch-miso', label: 'Scratch her ears first' },
-      ]);
-    return 'click';
-  }
-  if (choiceId === 'feed-miso') return feedMiso(state);
-  if (choiceId === 'read-log') { readKeepersLog(state); return 'page'; }
-  if (choiceId === 'ask-miso') { talkToMiso(state); return 'purr'; }
-  if (choiceId === 'look-telescope') { lookThroughTelescope(state); return 'click'; }
-  return 'click';
+  const choices = [];
+  if (page < LOG_PAGES.length) choices.push({ label: 'Next page', action: { type: 'read', target: 'log', page: page + 1 } });
+  choices.push({ label: 'Close the log', action: { type: 'close', target: 'log' } });
+  return say("Keeper's Log", LOG_PAGES[page - 1], { choices, sound: 'page' });
 }
 
-export function feedMiso(state) {
-  if (state.catFed) {
-    say(state, 'MISO', 'One fish was the contract. A second would be flattery, and I accept flattery only after the lamp is lit.');
-    return 'purr';
+function examineTarget(state, target) {
+  const f = state.flags;
+  switch (target) {
+    case 'desk':
+      return say('Wren', EXAMINES.desk);
+    case 'drawer':
+      if (!f.readLog) return refuse(EXAMINES.drawerLocked);
+      if (f.tookShears) return say('Wren', EXAMINES.drawerEmpty);
+      return takeShears(state);
+    case 'hook':
+      return say('Wren', f.tookCrank ? EXAMINES.hookEmpty : EXAMINES.hook);
+    case 'lanternStand':
+      return say('Wren', f.tookLantern ? EXAMINES.lanternGone : EXAMINES.lanternStand);
+    case 'coat':
+      return say('Wren', EXAMINES.coat);
+    case 'window':
+      return say('Wren', EXAMINES.window);
+    case 'pond':
+      return say('Wren', EXAMINES.pond);
+    case 'pump':
+      return examinePump(state);
+    case 'spout':
+      if (!f.pumpFixed) return say('Wren', EXAMINES.spoutDry);
+      return say('Wren', EXAMINES.pumpRunning);
+    case 'shelf':
+      return say('Wren', f.tookSalt ? EXAMINES.shelfEmpty : EXAMINES.shelf);
+    case 'orchid':
+      if (f.bloomed) return say('Wren', EXAMINES.orchidBlooming);
+      if (f.watered) return say('Wren', EXAMINES.orchidWatered);
+      if (f.pruned) return say('Wren', EXAMINES.orchidPruned);
+      return say('Wren', EXAMINES.orchidSick);
+    case 'plaque':
+      f.readPlaque = true;
+      return say('Wren', PLAQUE_TEXT);
+    case 'domeGlass':
+      return say('Wren', state.domePosition === 2 ? EXAMINES.domeGlassAligned : EXAMINES.domeGlass);
+    case 'can':
+      if (state.canState === 'salted') return say('Wren', EXAMINES.canSalted);
+      if (state.canState === 'filled') return say('Wren', EXAMINES.canFilled);
+      return say('Wren', EXAMINES.canEmpty);
+    case 'salt':
+      return say('Wren', SALT_LABEL);
+    default:
+      return say('Wren', 'You look closely. Nothing here needs your hands just now.');
   }
-  if (!state.inventory.includes('fish')) {
-    say(state, 'MISO', 'You offer an empty glove. Bold. The dock bucket keeps the silver fish, keeper.');
-    return 'click';
-  }
-  removeItem(state, 'fish');
-  state.catFed = true;
-  state.hasKey = true;
-  addItem(state, 'brassKey');
-  const memory = state.catScratched ? 'Miso leans into the glove that scratched her ears. ' : '';
-  say(state, 'MISO', `${memory}Fed cats keep their promises. The brass key is yours, keeper. I shall supervise from somewhere dry.`);
-  return 'chime';
 }
 
-export function turnLensTooth(state, toothIndex) {
-  if (!state.crankInstalled) {
-    say(state, 'MARA', 'The Fresnel ring will not budge. Salt and storm have seized it; the iron crank from the oil shed fits that socket.');
-    return 'thud';
-  }
-  if (!state.oilPoured) {
-    say(state, 'MARA', 'The crank turns, but the dry ring shrieks. Oil the reservoir before asking glass to dance.');
-    return 'thud';
-  }
-  state.lensTeeth[toothIndex] = (state.lensTeeth[toothIndex] + 1) % 4;
-  state.lensAligned = state.lensTeeth.every((tooth, index) => tooth === LENS_TARGET[index]);
-  if (state.lensAligned) {
-    say(state, 'MARA', 'The fourth tooth settles and the whole Fresnel ring hums — four small suns in a row. Now the radio: Kestrel must hear her name.');
-    return 'chime';
-  }
-  say(state, 'MARA', `The segment clicks round. ${lensProgressText(state)} ${state.logRead ? 'North, east, south, west: one, three, none, two.' : 'The keeper\'s log would know the order.'}`);
-  return 'click';
+function examinePump(state) {
+  const f = state.flags;
+  if (f.pumpFixed) return say('Wren', EXAMINES.pumpRunning);
+  if (f.crankFitted) return turnValve(state);
+  if (!hasItem(state, 'lantern')) return say('Wren', EXAMINES.pumpDark);
+  return say('Wren', EXAMINES.pumpNoCrank);
 }
 
-export function sendMorse(state) {
-  countStep(state, 'morse:send');
-  if (state.morseSent) {
-    say(state, 'RADIO', 'Kestrel already answered: two blinks through the rain. The lamp may speak now.');
-    return 'beep';
-  }
-  if (state.morseBuffer === KESTREL_CALL) {
-    state.morseSent = true;
-    state.morseBuffer = '';
-    say(state, 'RADIO', 'Dash, dot, dash — K for Kestrel. A lamp blinks back from the swell: heard, holding course. Light Gullrock.');
-    return 'chime';
-  }
-  state.morseAttempts += 1;
-  const sent = state.morseBuffer || 'silence';
-  state.morseBuffer = '';
-  say(state, 'MARA', state.morseAttempts >= 2
-    ? `Static eats "${sent}". Kestrel answers to her initial: K — dash, dot, dash. The log said so, in ink and underline.`
-    : `Static eats "${sent}". Wrong name, wrong ship. ${state.logRead ? 'K is dash, dot, dash.' : 'The keeper\'s log keeps her call sign.'}`);
-  return 'thud';
+function takeShears(state) {
+  const f = state.flags;
+  f.tookShears = true;
+  addItem(state, 'shears');
+  countStep(state);
+  return say('Wren', 'The drawer slides open. Inside, on a fold of cloth: silver shears, bright as a fish. You take them.', { sound: 'take' });
 }
 
-export function handleHotspot(state, hotspotId) {
-  countStep(state, `hotspot:${hotspotId}`);
-  if (hotspotId === 'bucket') {
-    if (useSelectedOn(state, 'dock bucket', '__none__', () => {})) return 'click';
-    if (state.fishTaken) {
-      say(state, 'MARA', 'Only rainwater and one judgemental crab remain in the bucket.');
-      return 'click';
-    }
-    state.fishTaken = true;
-    addItem(state, 'fish');
-    say(state, 'MARA', 'One silver fish, still flashing. Miso will call this diplomacy.');
-    return 'splash';
-  }
-  if (hotspotId === 'miso') {
-    if (state.selectedItem === 'fish') return feedMiso(state);
-    if (useSelectedOn(state, 'Miso', '__none__', () => {})) return 'click';
-    talkToMiso(state);
-    return 'purr';
-  }
-  if (hotspotId === 'oil-shed') {
-    if (useSelectedOn(state, 'oil shed', '__none__', () => {})) return 'click';
-    if (!state.crankTaken) {
-      state.crankTaken = true;
+function takeTarget(state, target) {
+  const f = state.flags;
+  switch (target) {
+    case 'desk':
+      return readLogPage(state, 1);
+    case 'drawer':
+      if (!f.readLog) return refuse(EXAMINES.drawerLocked);
+      if (f.tookShears) return say('Wren', EXAMINES.drawerEmpty);
+      return takeShears(state);
+    case 'hook':
+      if (f.tookCrank) return say('Wren', EXAMINES.hookEmpty);
+      f.tookCrank = true;
       addItem(state, 'crank');
-      say(state, 'MARA', 'Inside the shed: an iron crank with lamp-room teeth, and the oil can behind it. One more reach.');
-      return 'clank';
+      countStep(state);
+      return say('Wren', 'You lift the iron crank off its hook. It is heavier than it looks, and colder.', { sound: 'take' });
+    case 'lanternStand':
+      if (f.tookLantern) return say('Wren', EXAMINES.lanternGone);
+      f.tookLantern = true;
+      addItem(state, 'lantern');
+      countStep(state);
+      return say('Wren', 'You take the brass lantern and light it. A small, steady sun joins you for the night.', { sound: 'take' });
+    case 'canStand':
+      if (hasItem(state, 'can')) return say('Wren', 'The watering can is already in your pack.');
+      addItem(state, 'can');
+      countStep(state);
+      return say('Wren', 'You take the watering can from beside the path. Empty, and smelling faintly of rain.', { sound: 'take' });
+    case 'shelf':
+      if (f.tookSalt) return say('Wren', EXAMINES.shelfEmpty);
+      f.tookSalt = true;
+      addItem(state, 'salt');
+      countStep(state);
+      return say('Wren', `You take the small bottle with the crescent moon. ${SALT_LABEL}`, { sound: 'take' });
+    default:
+      return refuse(REFUSALS.genericTake);
+  }
+}
+
+function fitCrank(state) {
+  const f = state.flags;
+  if (f.pumpFixed) return say('Wren', EXAMINES.pumpRunning);
+  if (f.crankFitted) return turnValve(state);
+  if (!hasItem(state, 'lantern')) return refuse(REFUSALS.crankInDark);
+  f.crankFitted = true;
+  countStep(state);
+  return say('Wren', 'By lantern light you fit the crank to the square socket. It seats with a deep, satisfied clunk. Now the valve wheel.', { sound: 'clunk' });
+}
+
+function turnValve(state) {
+  const f = state.flags;
+  if (f.pumpFixed) return say('Wren', REFUSALS.valveDone);
+  if (!f.crankFitted) return refuse(REFUSALS.valveWithoutCrank);
+  f.pumpFixed = true;
+  f.pumpAtStep = state.steps;
+  countStep(state);
+  noteOrder(state);
+  return say('Wren', 'The valve wheel groans, then turns. Deep in the pump something wakes, coughs, and settles into a steady mutter. Clear water arcs from the spout.', { sound: 'pump' });
+}
+
+function fillCan(state, source) {
+  const f = state.flags;
+  if (!hasItem(state, 'can')) return refuse('You have nothing to carry water in. The watering can stands by the pond path.');
+  if (source === 'pond') return refuse(REFUSALS.fillAtPond);
+  if (!f.pumpFixed) return refuse(REFUSALS.fillBeforePump);
+  if (state.canState !== 'empty') return refuse(REFUSALS.fillTwice);
+  state.canState = 'filled';
+  countStep(state);
+  return say('Wren', 'You hold the can under the spout. Living water, cold and bright, fills it to the brim.', { sound: 'fill' });
+}
+
+function saltCan(state) {
+  if (!hasItem(state, 'can')) return refuse('The salt goes in water, and you have no can of water yet.');
+  if (state.canState === 'empty') return refuse(REFUSALS.saltDryCan);
+  if (state.canState === 'salted') return refuse(REFUSALS.saltTwice);
+  state.canState = 'salted';
+  countStep(state);
+  return say('Wren', 'One pinch of moon-salt, stirred in with a fingertip. The water sparkles faintly, like the pond remembering the moon.', { sound: 'chime' });
+}
+
+function pruneOrchid(state) {
+  const f = state.flags;
+  if (f.pruned) return refuse(REFUSALS.pruneDone);
+  f.pruned = true;
+  f.prunedAtStep = state.steps;
+  countStep(state);
+  noteOrder(state);
+  return say('Wren', 'The silver shears close with a soft snip. The blackened leaf falls, and the orchid seems to stand a little straighter in the moonlight.', { sound: 'snip' });
+}
+
+function waterOrchid(state) {
+  const f = state.flags;
+  if (f.watered) return refuse(REFUSALS.waterDone);
+  if (!f.pruned) return refuse(REFUSALS.waterBeforePrune);
+  if (state.canState === 'empty') return refuse('The can is empty. The orchid needs living water with moon-salt, not good intentions.');
+  if (state.canState === 'filled') return refuse(REFUSALS.waterPlain);
+  f.watered = true;
+  state.canState = 'empty';
+  countStep(state);
+  const bloomed = checkBloom(state);
+  return say(
+    'Wren',
+    bloomed
+      ? 'The salted water sinks into the roots — and the moonbeam is already resting on the orchid. The buds stir.'
+      : 'You water the roots slowly, the way the log describes. The buds swell a little, as if listening. Only the moonbeam is missing now.',
+    { sound: 'pour', bloomed },
+  );
+}
+
+function turnDome(state) {
+  state.domePosition = (state.domePosition + 1) % 4;
+  countStep(state);
+  const bloomed = checkBloom(state);
+  if (bloomed) {
+    return say('Wren', 'The dome turns, the moths settle in the beam — and the moonlight comes to rest on the orchid. The buds begin to open.', { sound: 'dome', bloomed });
+  }
+  if (!state.flags.watered) {
+    return say('Wren', `${REFUSALS.domeBeforeWater} The dome now stands at notch ${state.domePosition + 1} of 4.`, { sound: 'dome' });
+  }
+  const moths = state.domePosition === 2
+    ? 'The moths settle in the beam, and the moonlight rests on the orchid.'
+    : 'The moths drift on, unsettled. The beam is not resting on the orchid yet.';
+  return say('Wren', `The dome creaks around to notch ${state.domePosition + 1} of 4. ${moths}`, { sound: 'dome' });
+}
+
+function useItemOn(state, item, target) {
+  const f = state.flags;
+  if (!hasItem(state, item)) return refuse('You are not carrying that. Check your pack, and the log\'s list of where things sleep.');
+  if (item === 'shears' && target === 'orchid') return pruneOrchid(state);
+  if (item === 'shears' && target === 'frog') return refuse(REFUSALS.shearsOnFrog);
+  if (item === 'shears' && target === 'pump') return refuse(REFUSALS.shearsOnPump);
+  if (item === 'crank' && target === 'pump') return fitCrank(state);
+  if (item === 'crank' && target === 'orchid') return refuse(REFUSALS.crankOnOrchid);
+  if (item === 'can' && target === 'spout') return fillCan(state, 'spout');
+  if (item === 'can' && target === 'pond') return fillCan(state, 'pond');
+  if (item === 'can' && target === 'orchid') return waterOrchid(state);
+  if (item === 'salt' && target === 'can') return saltCan(state);
+  if (item === 'salt' && target === 'orchid') return refuse(REFUSALS.saltOnOrchidDry);
+  if (item === 'lantern' && target === 'pond') return refuse(REFUSALS.lanternOnPond);
+  if (item === 'lantern' && target === 'pump') return examinePump(state);
+  if (item === 'log' && target === 'frog') return refuse(REFUSALS.logOnFrog);
+  if (item === 'log') return readLogPage(state, f.logPage || 1);
+  return refuse(REFUSALS.genericUse);
+}
+
+function talkToFrog(state) {
+  const greeting = frogGreeting(state);
+  state.flags.metFrog = true;
+  const choices = frogChoices(state).map((c) => ({ label: c.label, action: { type: 'topic', topic: c.topic } }));
+  return say(greeting.speaker, greeting.text, { choices, sound: 'frog' });
+}
+
+export function applyAction(state, action) {
+  if (state.finished && action.type !== 'restart') {
+    return say('Wren', 'The orchid is in bloom. The night\'s work is done.');
+  }
+  switch (action.type) {
+    case 'examine':
+      return examineTarget(state, action.target);
+    case 'take':
+      return takeTarget(state, action.target);
+    case 'read':
+      return readLogPage(state, action.page || 1);
+    case 'close':
+      return say('Wren', 'You close the log. The night\'s work is clear now: leaf, pump, water, moonbeam.');
+    case 'use':
+      return useItemOn(state, action.item, action.target);
+    case 'turn':
+      if (action.target === 'domeCrank') return turnDome(state);
+      if (action.target === 'pump') return turnValve(state);
+      return refuse(REFUSALS.genericUse);
+    case 'talk':
+      return talkToFrog(state);
+    case 'topic': {
+      const text = frogAnswer(state, action.topic);
+      if (action.topic === 'bye') return say('Pell the Frog', text);
+      const choices = frogChoices(state).map((c) => ({ label: c.label, action: { type: 'topic', topic: c.topic } }));
+      return say('Pell the Frog', text, { choices, sound: 'frog' });
     }
-    if (!state.oilTaken) {
-      state.oilTaken = true;
-      addItem(state, 'oilCan');
-      say(state, 'MARA', 'Lamp oil, full to the shoulder. The shed gives up its last useful secret.');
-      return 'clank';
-    }
-    say(state, 'MARA', 'The oil shed holds rope, tins, and the smell of every storm since 1962. Nothing else tonight needs.');
-    return 'click';
+    case 'goto':
+      state.scene = action.scene;
+      return say('Wren', action.line || '', { goto: action.scene });
+    default:
+      return refuse(REFUSALS.genericUse);
   }
-  if (hotspotId === 'lamp-door') {
-    if (!state.doorOpen) {
-      if (state.selectedItem === 'brassKey' || state.hasKey) {
-        state.doorOpen = true;
-        state.scene = 'lamp';
-        state.maraTargetX = 585;
-        say(state, 'MARA', 'The brass key turns like it remembers me. Inside: cedar, lamp oil, and a Fresnel ring that has not moved since the last blow.');
-        return 'chime';
-      }
-      say(state, 'MARA', 'Locked. The lamp-room door wants the brass key, and Miso wants fish. Storm law is simple law.');
-      return 'thud';
-    }
-    state.scene = state.scene === 'dock' ? 'lamp' : 'dock';
-    say(state, 'MARA', state.scene === 'lamp' ? 'Back into the cedar-and-oil warmth of the lamp room.' : 'Out into the rain again. The Kestrel is still out there, counting on us.');
-    return 'click';
-  }
-  if (hotspotId === 'kestrel') {
-    if (useSelectedOn(state, 'Kestrel', '__none__', () => {})) return 'click';
-    examineKestrel(state);
-    return 'click';
-  }
-  if (hotspotId === 'desk') {
-    if (state.selectedItem === 'log') { readKeepersLog(state); return 'page'; }
-    if (useSelectedOn(state, 'keeper\'s desk', '__none__', () => {})) return 'click';
-    readKeepersLog(state);
-    return 'page';
-  }
-  if (hotspotId === 'telescope') {
-    if (useSelectedOn(state, 'telescope', '__none__', () => {})) return 'click';
-    lookThroughTelescope(state);
-    return 'click';
-  }
-  if (hotspotId === 'crank-socket') {
-    if (state.crankInstalled) {
-      say(state, 'MARA', 'The crank sits in its socket, ready to argue with the ring.');
-      return 'click';
-    }
-    if (useSelectedOn(state, 'crank socket', 'crank', () => {
-      state.crankInstalled = true;
-      say(state, 'MARA', 'The iron crank seats with a clunk. The ring can move now — once it is oiled.');
-    })) return state.crankInstalled ? 'clank' : 'click';
-    say(state, 'MARA', 'A square socket, empty. The oil shed keeps an iron crank shaped exactly like this absence.');
-    return 'click';
-  }
-  if (hotspotId === 'reservoir') {
-    if (state.oilPoured) {
-      say(state, 'MARA', 'The reservoir glistens, full and ready.');
-      return 'click';
-    }
-    if (useSelectedOn(state, 'oil reservoir', 'oilCan', () => {
-      state.oilPoured = true;
-      say(state, 'MARA', 'Oil ribbons into the reservoir. The ring sighs like an old hinge forgiven. Now the teeth.');
-    })) return state.oilPoured ? 'splash' : 'click';
-    say(state, 'MARA', 'The reservoir is dry. Lamp oil lives in the shed, next to the crank.');
-    return 'click';
-  }
-  if (hotspotId.startsWith('lens-')) {
-    return turnLensTooth(state, Number(hotspotId.slice(5)));
-  }
-  if (hotspotId === 'radio') {
-    if (useSelectedOn(state, 'radio', '__none__', () => {})) return 'click';
-    if (state.morseSent) {
-      say(state, 'RADIO', 'Kestrel\'s answering blink still echoes in the static. The lamp is the next sentence.');
-      return 'beep';
-    }
-    say(state, 'MARA', `The radio warms with a soft crackle. ${state.logRead ? 'Kestrel: dash, dot, dash.' : 'Her call sign is in the log — or in her name.'} Use the key panel.`);
-    return 'beep';
-  }
-  if (hotspotId === 'lamp-switch') {
-    if (useSelectedOn(state, 'lamp switch', '__none__', () => {})) return 'click';
-    const gate = lampGateMessage(state);
-    if (gate) {
-      say(state, 'MARA', gate);
-      return 'thud';
-    }
-    state.lampLit = true;
-    state.finished = true;
-    say(state, 'MARA', 'The wick catches, the Fresnel ring blooms, and Gullrock throws a road of light across the water. Kestrel turns — safe water, at last.');
-    return 'chime';
-  }
-  if (hotspotId === 'gull') {
-    say(state, 'MARA', 'A gull named Biscuit, according to three generations of logs. Biscuit has seen worse storms and better keepers.');
-    return 'click';
-  }
-  say(state, 'MARA', 'Nothing there but weather, and weather is already winning on points.');
-  return 'click';
 }

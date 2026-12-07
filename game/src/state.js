@@ -1,134 +1,88 @@
-export const ITEM_DEFS = {
-  lantern: { name: 'Hand Lantern', icon: '🏮', hint: 'A steady flame for dark corners.' },
-  log: { name: "Keeper's Log", icon: '📕', hint: 'Last night\'s handwriting, still damp.' },
-  fish: { name: 'Silver Fish', icon: '🐟', hint: 'Miso\'s favourite bribe.' },
-  brassKey: { name: 'Brass Key', icon: '🗝️', hint: 'Warm from Miso\'s collar pouch.' },
-  crank: { name: 'Iron Crank', icon: '⚙️', hint: 'Fits the Fresnel ring socket.' },
-  oilCan: { name: 'Oil Can', icon: '🛢️', hint: 'Lamp oil, smelling of pine and tin.' },
+// Game state for The Midnight Greenhouse: flags, inventory, steps, and the current objective.
+
+export const ITEM_NAMES = {
+  log: "Keeper's Log",
+  shears: 'Silver Shears',
+  crank: 'Iron Crank',
+  can: 'Watering Can',
+  salt: 'Moon-Salt Bottle',
+  lantern: 'Brass Lantern',
 };
 
-export const LENS_TARGET = [1, 3, 0, 2];
-export const KESTREL_CALL = '-.-';
-
-export function createInitialState() {
+export function createGameState() {
   return {
-    scene: 'dock',
+    scene: 'entry',
+    started: false,
+    finished: false,
     steps: 0,
     startedAt: 0,
-    finished: false,
-    muted: false,
-    helpOpen: false,
+    finishedAt: 0,
+    inventory: [],
     selectedItem: null,
-    inventory: ['lantern', 'log'],
-    maraX: 595,
-    maraTargetX: 595,
-    facing: -1,
-    fishTaken: false,
-    catFed: false,
-    catScratched: false,
-    catHintGiven: false,
-    hasKey: false,
-    doorOpen: false,
-    crankTaken: false,
-    oilTaken: false,
-    crankInstalled: false,
-    oilPoured: false,
-    lensTeeth: [0, 1, 2, 3],
-    lensAligned: false,
-    morseBuffer: '',
-    morseSent: false,
-    morseAttempts: 0,
-    lampLit: false,
-    telescopeSeen: false,
-    logRead: false,
-    speaker: 'MARA',
-    dialogue: 'Storm watch. The Kestrel is feeling for the channel, and Gullrock\'s great lamp is dark. Miso first — she guards the brass key like it pays rent.',
-    choices: [],
-    hoverText: '',
-    lastAction: 'start',
+    canState: 'empty', // empty | filled | salted
+    domePosition: 0, // 0..3, the moonbeam aligns at 2
+    flags: {
+      readLog: false,
+      logPage: 0,
+      tookShears: false,
+      tookCrank: false,
+      tookLantern: false,
+      tookSalt: false,
+      pruned: false,
+      crankFitted: false,
+      pumpFixed: false,
+      watered: false,
+      bloomed: false,
+      metFrog: false,
+      prunedBeforePump: null, // true/false once both pruned and pumpFixed are known
+      heardFrogHint: false,
+      readPlaque: false,
+    },
   };
 }
 
-export function addItem(state, itemId) {
-  if (!state.inventory.includes(itemId)) state.inventory.push(itemId);
+export function hasItem(state, item) {
+  return state.inventory.includes(item);
 }
 
-export function removeItem(state, itemId) {
-  state.inventory = state.inventory.filter((id) => id !== itemId);
-  if (state.selectedItem === itemId) state.selectedItem = null;
+export function addItem(state, item) {
+  if (!hasItem(state, item)) state.inventory.push(item);
 }
 
-export function countStep(state, actionName) {
+export function removeItem(state, item) {
+  state.inventory = state.inventory.filter((held) => held !== item);
+  if (state.selectedItem === item) state.selectedItem = null;
+}
+
+export function countStep(state) {
   state.steps += 1;
-  state.lastAction = actionName;
 }
 
-export function say(state, speaker, dialogue, choices = []) {
-  state.speaker = speaker;
-  state.dialogue = dialogue;
-  state.choices = choices;
+// The five remedy stages, in the order the keeper's log tells them.
+export function remedyStage(state) {
+  const f = state.flags;
+  if (!f.readLog) return 0;
+  if (!f.pruned) return 1;
+  if (!f.pumpFixed) return 2;
+  if (!f.watered) return 3;
+  if (!f.bloomed) return 4;
+  return 5;
 }
 
-export function objectiveFor(state) {
-  if (state.finished) return 'The Kestrel is safe. Gullrock keeps its light.';
-  if (state.lampLit) return 'Watch the beam find the Kestrel.';
-  if (state.scene === 'dock' && !state.catFed) return 'Find a fish and win Miso over.';
-  if (state.scene === 'dock' && !state.doorOpen) return 'Use the brass key on the lamp-room door.';
-  if (!state.crankInstalled) return 'Free the seized Fresnel ring with the iron crank.';
-  if (!state.oilPoured) return 'Pour lamp oil into the reservoir.';
-  if (!state.lensAligned) return 'Turn the four lens teeth until each one glows true.';
-  if (!state.morseSent) return 'Send Kestrel her call sign on the radio.';
-  return 'Light the great lamp.';
+export function currentObjective(state) {
+  const f = state.flags;
+  if (f.bloomed) return 'Objective: the Pale Lantern Orchid is in bloom.';
+  if (!f.readLog) return "Objective: read the keeper's log on the desk.";
+  if (!f.pruned) return 'Objective: cut the blackened leaf from the orchid in the dome.';
+  if (!f.pumpFixed) return 'Objective: wake the pond pump — it wants its crank, and light to see by.';
+  if (state.canState === 'empty') return 'Objective: fill the watering can at the pump spout.';
+  if (state.canState === 'filled') return 'Objective: stir one pinch of moon-salt into the can.';
+  if (!f.watered) return 'Objective: water the orchid with the salted water.';
+  return 'Objective: turn the dome until the moonbeam rests on the orchid.';
 }
 
-export function applyShotPreset(state, shotName) {
-  if (shotName === 'interior') {
-    state.scene = 'lamp';
-    state.fishTaken = true;
-    state.catFed = true;
-    state.catScratched = true;
-    state.hasKey = true;
-    state.doorOpen = true;
-    state.crankTaken = true;
-    state.oilTaken = true;
-    state.inventory = ['lantern', 'log', 'brassKey', 'crank', 'oilCan'];
-    state.maraX = 585;
-    state.maraTargetX = 585;
-    state.steps = 7;
-    say(state, 'MISO', 'You fed me before the storm, keeper. So: the ring is seized, the log knows the teeth, and the radio knows Kestrel\'s name. In that order, mostly.', [
-      { id: 'read-log', label: 'Read the keeper\'s log' },
-      { id: 'ask-miso', label: 'Ask Miso about the lens' },
-      { id: 'look-telescope', label: 'Check the telescope' },
-    ]);
-  }
-  if (shotName === 'lens') {
-    applyShotPreset(state, 'interior');
-    state.crankInstalled = true;
-    state.oilPoured = true;
-    state.lensTeeth = [1, 3, 0, 1];
-    state.steps = 12;
-    say(state, 'MARA', 'Three teeth glow true. One still points at the gulls. Click the last segment and the Fresnel ring will sing in tune.');
-  }
-  if (shotName === 'ending') {
-    applyShotPreset(state, 'lens');
-    state.lensTeeth = [...LENS_TARGET];
-    state.lensAligned = true;
-    state.morseSent = true;
-    state.lampLit = true;
-    state.finished = true;
-    state.steps = 16;
-    say(state, 'MARA', 'There she is — turning away from the teeth of the reef. Gullrock keeps its promise tonight.');
-  }
-  if (shotName === 'cover') {
-    state.inventory = ['lantern', 'log', 'fish'];
-    state.fishTaken = true;
-    state.selectedItem = 'fish';
-    state.steps = 2;
-    say(state, 'MISO', 'A silver fish, keeper? Then perhaps the brass key is not so heavy after all. Fed cats keep their promises.', [
-      { id: 'feed-miso', label: 'Offer the silver fish' },
-      { id: 'scratch-miso', label: 'Scratch her ears first' },
-      { id: 'ask-key', label: 'Ask about the key' },
-    ]);
-  }
-  return state;
+export function keeperRating(steps) {
+  if (steps <= 16) return 'Keeper of the First Light';
+  if (steps <= 24) return 'Steady Hand of the Glasshouse';
+  return 'Patient Gardener';
 }
